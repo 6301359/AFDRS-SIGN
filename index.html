@@ -88,27 +88,27 @@
       <!-- Official 4-Segment Semicircular AFDRS Dial -->
       <svg viewBox="35 25 430 240">
         <!-- Segment 1: MODERATE (-90° to -45°) -->
-        <path d="M 40 240 A 210 210 0 0 1 101.5 91.5 L 165.1 155.1 A 120 120 0 0 0 130 240 Z" fill="#64A70B" stroke="#000000" stroke-width="4"/>
+        <path d="M 40 240 A 210 210 0 0 1 101.5 91.5 L 250 240 Z" fill="#64A70B" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
         <!-- Segment 2: HIGH (-45° to 0°) -->
-        <path d="M 101.5 91.5 A 210 210 0 0 1 250 30 L 250 120 A 120 120 0 0 0 165.1 155.1 Z" fill="#F7D117" stroke="#000000" stroke-width="4"/>
+        <path d="M 101.5 91.5 A 210 210 0 0 1 250 30 L 250 240 Z" fill="#F7D117" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
         <!-- Segment 3: EXTREME (0° to +45°) -->
-        <path d="M 250 30 A 210 210 0 0 1 398.5 91.5 L 334.9 155.1 A 120 120 0 0 0 250 120 Z" fill="#F07D00" stroke="#000000" stroke-width="4"/>
+        <path d="M 250 30 A 210 210 0 0 1 398.5 91.5 L 250 240 Z" fill="#F07D00" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
         <!-- Segment 4: CATASTROPHIC (+45° to +90°) -->
-        <path d="M 398.5 91.5 A 210 210 0 0 1 460 240 L 370 240 A 120 120 0 0 0 334.9 155.1 Z" fill="#D22630" stroke="#000000" stroke-width="4"/>
+        <path d="M 398.5 91.5 A 210 210 0 0 1 460 240 L 250 240 Z" fill="#D22630" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
 
-        <!-- Segment Labels -->
-        <text x="97" y="177" transform="rotate(-67.5, 97, 177)" class="dial-label light">MODERATE</text>
-        <text x="187" y="87" transform="rotate(-22.5, 187, 87)" class="dial-label">HIGH</text>
-        <text x="313" y="87" transform="rotate(22.5, 313, 87)" class="dial-label light">EXTREME</text>
-        <text x="403" y="177" transform="rotate(67.5, 403, 177)" class="dial-label light" style="font-size:13px;">CATASTROPHIC</text>
+        <!-- Segment Labels (Positioned near the outer rim at radius 185) -->
+        <text x="79" y="169" transform="rotate(-67.5, 79, 169)" class="dial-label light">MODERATE</text>
+        <text x="179" y="69" transform="rotate(-22.5, 179, 69)" class="dial-label">HIGH</text>
+        <text x="321" y="69" transform="rotate(22.5, 321, 69)" class="dial-label light">EXTREME</text>
+        <text x="421" y="169" transform="rotate(67.5, 421, 169)" class="dial-label light" style="font-size:14px;">CATASTROPHIC</text>
 
         <!-- Bottom "No Rating" White Bar -->
         <rect x="40" y="242" width="420" height="18" rx="3" fill="#FFFFFF"/>
         <text x="120" y="252" class="dial-label" style="font-size:11px; letter-spacing:6px;">NO RATING</text>
 
-        <!-- Center Pivot & Pointer Needle -->
+        <!-- Center Pivot & Pointer Needle (Tip stops just below the outer labels) -->
         <g id="needle" style="transform: rotate(-90deg);">
-          <polygon points="242,240 250,62 258,240" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+          <polygon points="242,240 250,78 258,240" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
           <circle cx="250" cy="240" r="22" fill="#FFFFFF" stroke="#000000" stroke-width="4"/>
           <circle cx="250" cy="240" r="8" fill="#000000"/>
         </g>
