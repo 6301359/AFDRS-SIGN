@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Arial, Helvetica, sans-serif; }
+  body {
+    width: 100vw; height: 100vh;
+    background: #000000; color: #FFFFFF;
+    display: flex; align-items: center; justify-content: center;
+    padding: 1.5vh 2vw; overflow: hidden;
+  }
+
+  /* Stacked layout scaled edge-to-edge for landscape */
+  main {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%; height: 100%;
+    gap: 1vh;
+  }
+
+  /* Dial fills all remaining vertical space above the text */
+  .dial-wrapper {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  svg {
+    height: 100%;
+    width: auto;
+    max-width: 96vw;
+    display: block;
+    overflow: visible;
+  }
+  .dial-label {
+    font-size: 15px; font-weight: 800; fill: #111111;
+    text-anchor: middle; dominant-baseline: middle; letter-spacing: 0.5px;
+  }
+  .dial-label.light { fill: #FFFFFF; }
+  #needle {
+    transform-origin: 250px 240px;
+    transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* Rating text locked cleanly at the bottom */
+  .current-status {
+    flex-shrink: 0;
+    text-align: center;
+    padding-bottom: 0.5vh;
+  }
+  .status-value {
+    font-size: min(11vw, 17vh);
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 3px;
+    line-height: 1;
+  }
+</style>
+</head>
+<body>
+
+  <main>
+    <div class="dial-wrapper">
+      <!-- Official 4-Segment Semicircular AFDRS Dial -->
+      <svg viewBox="35 25 430 240">
+        <!-- Segment 1: MODERATE (-90° to -45°) -->
+        <path d="M 40 240 A 210 210 0 0 1 101.5 91.5 L 165.1 155.1 A 120 120 0 0 0 130 240 Z" fill="#64A70B" stroke="#000000" stroke-width="4"/>
+        <!-- Segment 2: HIGH (-45° to 0°) -->
+        <path d="M 101.5 91.5 A 210 210 0 0 1 250 30 L 250 120 A 120 120 0 0 0 165.1 155.1 Z" fill="#F7D117" stroke="#000000" stroke-width="4"/>
+        <!-- Segment 3: EXTREME (0° to +45°) -->
+        <path d="M 250 30 A 210 210 0 0 1 398.5 91.5 L 334.9 155.1 A 120 120 0 0 0 250 120 Z" fill="#F07D00" stroke="#000000" stroke-width="4"/>
+        <!-- Segment 4: CATASTROPHIC (+45° to +90°) -->
+        <path d="M 398.5 91.5 A 210 210 0 0 1 460 240 L 370 240 A 120 120 0 0 0 334.9 155.1 Z" fill="#D22630" stroke="#000000" stroke-width="4"/>
+
+        <!-- Segment Labels -->
+        <text x="97" y="177" transform="rotate(-67.5, 97, 177)" class="dial-label light">MODERATE</text>
+        <text x="187" y="87" transform="rotate(-22.5, 187, 87)" class="dial-label">HIGH</text>
+        <text x="313" y="87" transform="rotate(22.5, 313, 87)" class="dial-label light">EXTREME</text>
+        <text x="403" y="177" transform="rotate(67.5, 403, 177)" class="dial-label light" style="font-size:13px;">CATASTROPHIC</text>
+
+        <!-- Bottom "No Rating" White Bar -->
+        <rect x="40" y="242" width="420" height="18" rx="3" fill="#FFFFFF"/>
+        <text x="120" y="252" class="dial-label" style="font-size:11px; letter-spacing:6px;">NO RATING</text>
+
+        <!-- Center Pivot & Pointer Needle -->
+        <g id="needle" style="transform: rotate(-90deg);">
+          <polygon points="242,240 250,62 258,240" fill="#FFFFFF" stroke="#000000" stroke-width="2"/>
+          <circle cx="250" cy="240" r="22" fill="#FFFFFF" stroke="#000000" stroke-width="4"/>
+          <circle cx="250" cy="240" r="8" fill="#000000"/>
+        </g>
+      </svg>
+    </div>
+
+    <div class="current-status">
+      <div class="status-value" id="today-rating">LOADING...</div>
+    </div>
+  </main>
+
+<script>
+  const RATING_META = {
+    "NO RATING":    { bg: "#FFFFFF", angle: -90 },
+    "MODERATE":     { bg: "#64A70B", angle: -67.5 },
+    "HIGH":         { bg: "#F7D117", angle: -22.5 },
+    "EXTREME":      { bg: "#F07D00", angle: 22.5 },
+    "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
+  };
+
+  const CFA_RSS = new URL("/cfa/rssfeed/southwest-firedistrict_rss.xml", "https://cfa.vic.gov.au").href;
+  const API_URL = new URL("/v1/api.json", "https://rss2json.com");
+  API_URL.searchParams.set("rss_url", CFA_RSS);
+
+  async function refreshSignage() {
+    try {
+      const response = await fetch(API_URL.href);
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      
+      const data = await response.json();
+      if (data.status !== "ok" || !data.items || data.items.length === 0) {
+        throw new Error(data.message || "Feed returned no items");
+      }
+
+      const rawDesc = data.items[0].description || data.items[0].content || "";
+      const tempDiv = document.createElement("div");
+      tempDiv.innerHTML = rawDesc;
+      const cleanText = (tempDiv.textContent || tempDiv.innerText || "").toUpperCase();
+
+      const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/);
+      const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
+
+      const meta = RATING_META[rating] || RATING_META["NO RATING"];
+      document.getElementById("needle").style.transform = `rotate(${meta.angle}deg)`;
+      
+      const todayEl = document.getElementById("today-rating");
+      todayEl.textContent = rating;
+      todayEl.style.color = meta.bg;
+
+    } catch (err) {
+      console.error("CFA Feed Error:", err);
+    }
+  }
+
+  refreshSignage();
+  setInterval(refreshSignage, 5 * 60 * 1000);
+</script>
+</body>
+</html>
