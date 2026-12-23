@@ -10,9 +10,25 @@
     background: #000000; color: #FFFFFF;
     display: flex; align-items: center; justify-content: center;
     padding: 1.5vh 2vw; overflow: hidden;
+    cursor: none;
   }
 
-  /* Stacked layout scaled edge-to-edge for landscape */
+  /* Maximum non-overlapping corner size for 16:9 widescreen */
+  .tfb-icon {
+    position: fixed;
+    top: 1.5vh;
+    height: min(33vh, 18.5vw);
+    width: auto;
+    display: none;
+    z-index: 10;
+    filter: drop-shadow(0 0 20px rgba(210, 38, 48, 0.85));
+  }
+  .tfb-icon.left  { left: 1.5vw; }
+  .tfb-icon.right { right: 1.5vw; }
+  body.tfb-active .tfb-icon {
+    display: block;
+  }
+
   main {
     display: flex;
     flex-direction: column;
@@ -22,7 +38,6 @@
     gap: 1vh;
   }
 
-  /* Dial fills all remaining vertical space above the text */
   .dial-wrapper {
     flex: 1;
     min-height: 0;
@@ -48,7 +63,6 @@
     transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  /* Rating text locked cleanly at the bottom */
   .current-status {
     flex-shrink: 0;
     text-align: center;
@@ -64,6 +78,10 @@
 </style>
 </head>
 <body>
+
+  <!-- Official CFA Total Fire Ban Icons (Shown on TFB days) -->
+  <img id="tfb-left" class="tfb-icon left" alt="Total Fire Ban">
+  <img id="tfb-right" class="tfb-icon right" alt="Total Fire Ban">
 
   <main>
     <div class="dial-wrapper">
@@ -111,9 +129,40 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  const CFA_RSS = new URL("/cfa/rssfeed/southwest-firedistrict_rss.xml", "https://cfa.vic.gov.au").href;
+  // Build URLs cleanly via URL constructor
+  const CFA_ORIGIN = "https://cfa.vic.gov.au";
+  const TFB_ICON_URL = new URL("/cfa/images/tfb_icon_big.png", CFA_ORIGIN).href;
+  const CFA_RSS = new URL("/cfa/rssfeed/southwest-firedistrict_rss.xml", CFA_ORIGIN).href;
   const API_URL = new URL("/v1/api.json", "https://rss2json.com");
   API_URL.searchParams.set("rss_url", CFA_RSS);
+
+  document.getElementById("tfb-left").src = TFB_ICON_URL;
+  document.getElementById("tfb-right").src = TFB_ICON_URL;
+
+  const CACHE_KEY = "afdrs_southwest_state_v2";
+
+  function renderSignage(rating, isTFB) {
+    const validRating = RATING_META[rating] ? rating : "NO RATING";
+    const meta = RATING_META[validRating];
+    
+    document.getElementById("needle").style.transform = `rotate(${meta.angle}deg)`;
+    const todayEl = document.getElementById("today-rating");
+    todayEl.textContent = validRating;
+    todayEl.style.color = meta.bg;
+
+    if (isTFB) {
+      document.body.classList.add("tfb-active");
+    } else {
+      document.body.classList.remove("tfb-active");
+    }
+  }
+
+  try {
+    const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
+    if (saved && saved.rating) {
+      renderSignage(saved.rating, Boolean(saved.isTFB));
+    }
+  } catch (e) {}
 
   async function refreshSignage() {
     try {
@@ -133,15 +182,15 @@
       const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/);
       const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
 
-      const meta = RATING_META[rating] || RATING_META["NO RATING"];
-      document.getElementById("needle").style.transform = `rotate(${meta.angle}deg)`;
-      
-      const todayEl = document.getElementById("today-rating");
-      todayEl.textContent = rating;
-      todayEl.style.color = meta.bg;
+      const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") || 
+                       cleanText.includes("NO TOTAL FIRE BAN");
+      const isTFB = !isNotTFB && cleanText.includes("DAY OF TOTAL FIRE BAN");
+
+      renderSignage(rating, isTFB);
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
 
     } catch (err) {
-      console.error("CFA Feed Error:", err);
+      console.warn("Offline or feed error (retaining cached state):", err);
     }
   }
 
