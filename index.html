@@ -156,11 +156,9 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  const CFA_ORIGIN = "https://cfa.vic.gov.au";
+  const CFA_ORIGIN = "https://www.cfa.vic.gov.au";
   const TFB_ICON_URL = new URL("/cfa/images/tfb_icon_big.png", CFA_ORIGIN).href;
   const CFA_RSS = new URL("/cfa/rssfeed/southwest-firedistrict_rss.xml", CFA_ORIGIN).href;
-  const API_URL = new URL("/v1/api.json", "https://rss2json.com");
-  API_URL.searchParams.set("rss_url", CFA_RSS);
 
   document.getElementById("tfb-left").src = TFB_ICON_URL;
   document.getElementById("tfb-right").src = TFB_ICON_URL;
@@ -218,6 +216,35 @@
     syncTfbCycle();
   }
 
+  // Matches today's Melbourne date string (e.g., "29 Dec 2026") against RSS item titles
+  function getTodayMelbourneDateTag() {
+    const parts = new Intl.DateTimeFormat("en-AU", {
+      timeZone: "Australia/Melbourne",
+      day: "numeric",
+      month: "short",
+      year: "numeric"
+    }).formatToParts(new Date());
+    const day = parts.find(p => p.type === "day")?.value || "";
+    const month = parts.find(p => p.type === "month")?.value || "";
+    const year = parts.find(p => p.type === "year")?.value || "";
+    return `${day} ${month} ${year}`.toUpperCase();
+  }
+
+  function parseCfaText(rawHtmlOrText) {
+    const tempDiv = document.createElement("div");
+    tempDiv.innerHTML = rawHtmlOrText;
+    const cleanText = (tempDiv.textContent || tempDiv.innerText || "").toUpperCase();
+
+    const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/);
+    const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
+
+    const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") ||
+                     cleanText.includes("NO TOTAL FIRE BAN");
+    const isTFB = !isNotTFB && cleanText.includes("DAY OF TOTAL FIRE BAN");
+
+    return { rating, isTFB };
+  }
+
   try {
     const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
     if (saved && saved.rating) renderSignage(saved.rating, Boolean(saved.isTFB));
@@ -225,48 +252,64 @@
 
   async function refreshSignage() {
     if (manualMode) return;
+    const bust = Date.now();
+    const todayTag = getTodayMelbourneDateTag();
+
+    // 1. Primary: Direct XML fetch via AllOrigins with cache-busting
     try {
-      const response = await fetch(API_URL.href);
-      if (!response.ok) throw new Error("HTTP " + response.status);
+      const proxyUrl = "https://allorigins.win" + encodeURIComponent(CFA_RSS + "?_t=" + bust);
+      const response = await fetch(proxyUrl, { cache: "no-store" });
+      if (!response.ok) throw new Error("Proxy HTTP " + response.status);
 
-      const data = await response.json();
-      if (data.status !== "ok" || !data.items || data.items.length === 0) {
-        throw new Error(data.message || "Feed returned no items");
-      }
+      const xmlText = await response.text();
+      const xmlDoc = new DOMParser().parseFromString(xmlText, "text/xml");
+      const items = Array.from(xmlDoc.querySelectorAll("item"));
+      if (items.length === 0) throw new Error("No RSS items found");
 
-      const rawDesc = data.items[0].description || data.items[0].content || "";
-      const tempDiv = document.createElement("div");
-      tempDiv.innerHTML = rawDesc;
-      const cleanText = (tempDiv.textContent || tempDiv.innerText || "").toUpperCase();
 
-      const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/);
-      const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
-
-      const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") ||
-                       cleanText.includes("NO TOTAL FIRE BAN");
-      const isTFB = !isNotTFB && cleanText.includes("DAY OF TOTAL FIRE BAN");
-
-      renderSignage(rating, isTFB);
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
-    } catch (err) {
-      console.warn("Offline or feed error (retaining cached state):", err);
-    }
-  }
-  window.addEventListener("keydown", (e) => {
-    const key = e.key.toLowerCase();
-    if (key === "n" || key === "0") { manualMode = true; renderSignage("NO RATING", currentTFB); }
-    else if (key === "m" || key === "1") { manualMode = true; renderSignage("MODERATE", currentTFB); }
-    else if (key === "h" || key === "2") { manualMode = true; renderSignage("HIGH", currentTFB); }
-    else if (key === "e" || key === "3") { manualMode = true; renderSignage("EXTREME", currentTFB); }
-    else if (key === "c" || key === "4") { manualMode = true; renderSignage("CATASTROPHIC", currentTFB); }
-    else if (key === "t") { manualMode = true; renderSignage(currentRating, !currentTFB); }
-    else if (key === "a") { manualMode = false; refreshSignage(); }
-  });
-
-  window.focus();
-  document.body.focus();
-  refreshSignage();
-  setInterval(refreshSignage, 5 * 60 * 1000);
-</script>
-</body>
-</html>
+const matchedItem = items.find(item =>
+(item.querySelector("title")?.textContent || "").toUpperCase().includes(todayTag)
+) || items[0];
+const desc = matchedItem.querySelector("description")?.textContent || "";
+const { rating, isTFB } = parseCfaText(desc);
+renderSignage(rating, isTFB);
+localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
+return;
+} catch (primaryErr) {
+console.warn("Primary feed fetch failed, trying fallback:", primaryErr);
+}
+// 2. Fallback: Fixed rss2json.com subdomain
+try {
+const fallbackUrl = new URL("rss2json.com");
+fallbackUrl.searchParams.set("rss_url", CFA_RSS);
+const response = await fetch(fallbackUrl.href, { cache: "no-store" });
+if (!response.ok) throw new Error("Fallback HTTP " + response.status);
+const data = await response.json();
+if (data.status !== "ok" || !data.items || data.items.length === 0) {
+throw new Error(data.message || "Feed returned no items");
+}
+const matchedItem = data.items.find(item =>
+(item.title || "").toUpperCase().includes(todayTag)
+) || data.items[0];
+const rawDesc = matchedItem.description || matchedItem.content || "";
+const { rating, isTFB } = parseCfaText(rawDesc);
+renderSignage(rating, isTFB);
+localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
+} catch (fallbackErr) {
+console.warn("Offline or feed error (retaining cached state):", fallbackErr);
+}
+}
+window.addEventListener("keydown", (e) => {
+const key = e.key.toLowerCase();
+if (key === "n" || key === "0") { manualMode = true; renderSignage("NO RATING", currentTFB); }
+else if (key === "m" || key === "1") { manualMode = true; renderSignage("MODERATE", currentTFB); }
+else if (key === "h" || key === "2") { manualMode = true; renderSignage("HIGH", currentTFB); }
+else if (key === "e" || key === "3") { manualMode = true; renderSignage("EXTREME", currentTFB); }
+else if (key === "c" || key === "4") { manualMode = true; renderSignage("CATASTROPHIC", currentTFB); }
+else if (key === "t") { manualMode = true; renderSignage(currentRating, !currentTFB); }
+else if (key === "a") { manualMode = false; refreshSignage(); }
+});
+window.focus();
+document.body.focus();
+refreshSignage();
+setInterval(refreshSignage, 5 * 60 * 1000);
