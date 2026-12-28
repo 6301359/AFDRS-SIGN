@@ -10,52 +10,73 @@
     background: #000000; color: #FFFFFF;
     display: flex; align-items: center; justify-content: center;
     padding: 1.5vh 2vw; overflow: hidden;
-    cursor: none;
+    cursor: none; outline: none;
   }
 
-  /* Maximum non-overlapping corner size for 16:9 widescreen */
   .tfb-icon {
-    position: fixed;
-    top: 1.5vh;
-    height: min(33vh, 18.5vw);
-    width: auto;
-    display: none;
-    z-index: 10;
-    filter: drop-shadow(0 0 20px rgba(210, 38, 48, 0.85));
+    position: fixed; top: 1vh;
+    height: min(44vh, 23vw); width: auto;
+    display: none; z-index: 10;
   }
-  .tfb-icon.left  { left: 1.5vw; }
-  .tfb-icon.right { right: 1.5vw; }
-  body.tfb-active .tfb-icon {
-    display: block;
+  .tfb-icon.left  { left: 1vw; }
+  .tfb-icon.right { right: 1vw; }
+  body.tfb-active:not(.show-tfb-screen) .tfb-icon { display: block; }
+
+  /* Full-Screen Total Fire Ban Slide with Pure White Background */
+  #tfb-fullscreen {
+    position: fixed; inset: 0;
+    width: 100vw; height: 100vh;
+    background: #FFFFFF;
+    display: none; flex-direction: column;
+    align-items: center; justify-content: space-between;
+    padding: 1.2vh 1.5vw 1.5vh 1.5vw; z-index: 20;
+  }
+  body.tfb-active.show-tfb-screen #tfb-fullscreen { display: flex; }
+  body.tfb-active.show-tfb-screen main { display: none; }
+
+  .tfb-banner-top {
+    width: 100%;
+    text-align: center;
+    font-size: min(8.2vw, 13.5vh);
+    font-weight: 900;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    padding: 0.6vh 1vw 0.6vh calc(1vw + 0.16em);
+    border-radius: 1vh;
+    line-height: 1.05;
+    flex-shrink: 0;
+    animation: tfbBannerFlash 2.4s infinite;
+  }
+
+  @keyframes tfbBannerFlash {
+    0%, 49% { background-color: #D22630; color: #FFFFFF; }
+    50%, 100% { background-color: #FFFFFF; color: #D22630; }
+  }
+
+  .tfb-hero-wrapper {
+    flex: 1; min-height: 0; width: 100%;
+    display: flex; align-items: center; justify-content: center;
+    padding-top: 1.2vh;
+  }
+  #tfb-hero-img {
+    height: 100%; width: auto; max-width: 98vw;
+    object-fit: contain; display: block;
   }
 
   main {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%; height: 100%;
-    gap: 1vh;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: space-between;
+    width: 100%; height: 100%; gap: 1vh;
   }
 
   .dial-wrapper {
-    flex: 1;
-    min-height: 0;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    flex: 1; min-height: 0; width: 100%;
+    display: flex; align-items: center; justify-content: center;
   }
-  svg {
-    height: 100%;
-    width: auto;
-    max-width: 96vw;
-    display: block;
-    overflow: visible;
-  }
+  svg { height: 100%; width: auto; max-width: 96vw; display: block; overflow: visible; }
   .dial-label {
-    font-size: 15px; font-weight: 800; fill: #111111;
-    text-anchor: middle; dominant-baseline: middle; letter-spacing: 0.5px;
+    font-size: 14px; font-weight: 900; fill: #111111;
+    text-anchor: middle; dominant-baseline: middle;
   }
   .dial-label.light { fill: #FFFFFF; }
   #needle {
@@ -63,50 +84,56 @@
     transition: transform 0.9s cubic-bezier(0.22, 1, 0.36, 1);
   }
 
-  .current-status {
-    flex-shrink: 0;
-    text-align: center;
-    padding-bottom: 0.5vh;
-  }
+  .current-status { flex-shrink: 0; width: 100%; text-align: center; padding-bottom: 0.5vh; }
   .status-value {
-    font-size: min(11vw, 17vh);
+    max-width: 96vw;
+    font-size: min(8.6vw, 17vh);
     font-weight: 900;
     text-transform: uppercase;
-    letter-spacing: 3px;
+    letter-spacing: 0.22em;
     line-height: 1;
+    padding: 0.7vh 2.4vw 0.7vh calc(2.4vw + 0.22em);
+    border-radius: 1.2vh;
+    display: inline-flex; justify-content: center; align-items: center;
+    white-space: nowrap;
+  }
+
+  .status-value.catastrophic-flash { animation: catastrophicFlash 2.4s infinite; }
+
+  @keyframes catastrophicFlash {
+    0%, 49% { background-color: #D22630; color: #FFFFFF; }
+    50%, 100% { background-color: #FFFFFF; color: #D22630; }
   }
 </style>
 </head>
-<body>
+<body tabindex="0">
 
-  <!-- Official CFA Total Fire Ban Icons (Shown on TFB days) -->
   <img id="tfb-left" class="tfb-icon left" alt="Total Fire Ban">
   <img id="tfb-right" class="tfb-icon right" alt="Total Fire Ban">
 
+  <div id="tfb-fullscreen">
+    <div class="tfb-banner-top">TOTAL FIRE BAN</div>
+    <div class="tfb-hero-wrapper">
+      <img id="tfb-hero-img" alt="Total Fire Ban Active">
+    </div>
+  </div>
+
   <main>
     <div class="dial-wrapper">
-      <!-- Official 4-Segment Semicircular AFDRS Dial -->
       <svg viewBox="35 25 430 240">
-        <!-- Segment 1: MODERATE (-90° to -45°) -->
         <path d="M 40 240 A 210 210 0 0 1 101.5 91.5 L 250 240 Z" fill="#64A70B" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
-        <!-- Segment 2: HIGH (-45° to 0°) -->
         <path d="M 101.5 91.5 A 210 210 0 0 1 250 30 L 250 240 Z" fill="#F7D117" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
-        <!-- Segment 3: EXTREME (0° to +45°) -->
         <path d="M 250 30 A 210 210 0 0 1 398.5 91.5 L 250 240 Z" fill="#F07D00" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
-        <!-- Segment 4: CATASTROPHIC (+45° to +90°) -->
         <path d="M 398.5 91.5 A 210 210 0 0 1 460 240 L 250 240 Z" fill="#D22630" stroke="#000000" stroke-width="4" stroke-linejoin="round"/>
 
-        <!-- Segment Labels (Positioned near the outer rim at radius 185) -->
-        <text x="79" y="169" transform="rotate(-67.5, 79, 169)" class="dial-label light">MODERATE</text>
-        <text x="179" y="69" transform="rotate(-22.5, 179, 69)" class="dial-label">HIGH</text>
-        <text x="321" y="69" transform="rotate(22.5, 321, 69)" class="dial-label light">EXTREME</text>
-        <text x="421" y="169" transform="rotate(67.5, 421, 169)" class="dial-label light" style="font-size:14px;">CATASTROPHIC</text>
+        <text x="79" y="169" transform="rotate(-67.5, 79, 169)" class="dial-label light" style="letter-spacing: 4px;">MODERATE</text>
+        <text x="179" y="69" transform="rotate(-22.5, 179, 69)" class="dial-label" style="letter-spacing: 14px;">HIGH</text>
+        <text x="321" y="69" transform="rotate(22.5, 321, 69)" class="dial-label light" style="letter-spacing: 5.5px;">EXTREME</text>
+        <text x="421" y="169" transform="rotate(67.5, 421, 169)" class="dial-label light" style="font-size: 13px; letter-spacing: 1.8px;">CATASTROPHIC</text>
 
-        <!-- Bottom "No Rating" White Bar -->
         <rect x="40" y="242" width="420" height="25" rx="3" fill="#FFFFFF"/>
-        <text x="120" y="256" class="dial-label" style="font-size:15px; letter-spacing:6px;">NO RATING</text>
+        <text x="120" y="256" class="dial-label" style="font-size: 15px; letter-spacing: 5.5px;">NO RATING</text>
 
-        <!-- Center Pivot & Pointer Needle (Tip stops just below the outer labels) -->
         <g id="needle" style="transform: rotate(-90deg);">
           <polygon points="242,240 250,78 258,240" fill="#FFFFFF" stroke="#000000" stroke-width="22"/>
           <circle cx="250" cy="240" r="22" fill="#FFFFFF" stroke="#000000" stroke-width="4"/>
@@ -129,7 +156,6 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  // Build URLs cleanly via URL constructor
   const CFA_ORIGIN = "https://cfa.vic.gov.au";
   const TFB_ICON_URL = new URL("/cfa/images/tfb_icon_big.png", CFA_ORIGIN).href;
   const CFA_RSS = new URL("/cfa/rssfeed/southwest-firedistrict_rss.xml", CFA_ORIGIN).href;
@@ -138,37 +164,71 @@
 
   document.getElementById("tfb-left").src = TFB_ICON_URL;
   document.getElementById("tfb-right").src = TFB_ICON_URL;
+  document.getElementById("tfb-hero-img").src = TFB_ICON_URL;
 
   const CACHE_KEY = "afdrs_southwest_state_v2";
+  const TFB_CYCLE_MS = 10000;
+  let currentRating = "NO RATING";
+  let currentTFB = false;
+  let manualMode = false;
+  let showTfbSlide = false;
+  let tfbCycleTimer = null;
+
+  function syncTfbCycle() {
+    if (currentTFB) {
+      if (!tfbCycleTimer) {
+        showTfbSlide = true;
+        document.body.classList.add("show-tfb-screen");
+        tfbCycleTimer = setInterval(() => {
+          showTfbSlide = !showTfbSlide;
+          document.body.classList.toggle("show-tfb-screen", showTfbSlide);
+        }, TFB_CYCLE_MS);
+      }
+    } else {
+      if (tfbCycleTimer) {
+        clearInterval(tfbCycleTimer);
+        tfbCycleTimer = null;
+      }
+      showTfbSlide = false;
+      document.body.classList.remove("show-tfb-screen");
+    }
+  }
 
   function renderSignage(rating, isTFB) {
     const validRating = RATING_META[rating] ? rating : "NO RATING";
+    currentRating = validRating;
+    currentTFB = Boolean(isTFB);
     const meta = RATING_META[validRating];
-    
+
     document.getElementById("needle").style.transform = `rotate(${meta.angle}deg)`;
     const todayEl = document.getElementById("today-rating");
     todayEl.textContent = validRating;
-    todayEl.style.color = meta.bg;
 
-    if (isTFB) {
-      document.body.classList.add("tfb-active");
+    if (validRating === "CATASTROPHIC") {
+      todayEl.classList.add("catastrophic-flash");
+      todayEl.style.color = "";
+      todayEl.style.backgroundColor = "";
     } else {
-      document.body.classList.remove("tfb-active");
+      todayEl.classList.remove("catastrophic-flash");
+      todayEl.style.color = meta.bg;
+      todayEl.style.backgroundColor = "transparent";
     }
+
+    document.body.classList.toggle("tfb-active", currentTFB);
+    syncTfbCycle();
   }
 
   try {
     const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
-    if (saved && saved.rating) {
-      renderSignage(saved.rating, Boolean(saved.isTFB));
-    }
+    if (saved && saved.rating) renderSignage(saved.rating, Boolean(saved.isTFB));
   } catch (e) {}
 
   async function refreshSignage() {
+    if (manualMode) return;
     try {
       const response = await fetch(API_URL.href);
       if (!response.ok) throw new Error("HTTP " + response.status);
-      
+
       const data = await response.json();
       if (data.status !== "ok" || !data.items || data.items.length === 0) {
         throw new Error(data.message || "Feed returned no items");
@@ -182,18 +242,29 @@
       const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/);
       const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
 
-      const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") || 
+      const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") ||
                        cleanText.includes("NO TOTAL FIRE BAN");
       const isTFB = !isNotTFB && cleanText.includes("DAY OF TOTAL FIRE BAN");
 
       renderSignage(rating, isTFB);
       localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
-
     } catch (err) {
       console.warn("Offline or feed error (retaining cached state):", err);
     }
   }
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    if (key === "n" || key === "0") { manualMode = true; renderSignage("NO RATING", currentTFB); }
+    else if (key === "m" || key === "1") { manualMode = true; renderSignage("MODERATE", currentTFB); }
+    else if (key === "h" || key === "2") { manualMode = true; renderSignage("HIGH", currentTFB); }
+    else if (key === "e" || key === "3") { manualMode = true; renderSignage("EXTREME", currentTFB); }
+    else if (key === "c" || key === "4") { manualMode = true; renderSignage("CATASTROPHIC", currentTFB); }
+    else if (key === "t") { manualMode = true; renderSignage(currentRating, !currentTFB); }
+    else if (key === "a") { manualMode = false; refreshSignage(); }
+  });
 
+  window.focus();
+  document.body.focus();
   refreshSignage();
   setInterval(refreshSignage, 5 * 60 * 1000);
 </script>
