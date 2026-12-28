@@ -155,15 +155,15 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  const CFA_BASE = "https://cfa.vic.gov.au";
-  const TFB_ICON_URL = CFA_BASE + "images/tfb_icon_big.png";
-  const CFA_RSS = CFA_BASE + "rssfeed/southwest-firedistrict_rss.xml";
+  const CFA_HOST = "https://cfa.vic.gov.au";
+  const TFB_ICON_URL = new URL("/cfa/images/tfb_icon_big.png", CFA_HOST).href;
+  const CFA_RSS = new URL("/cfa/rssfeed/southwest-firedistrict_rss.xml", CFA_HOST).href;
 
   document.getElementById("tfb-left").src = TFB_ICON_URL;
   document.getElementById("tfb-right").src = TFB_ICON_URL;
   document.getElementById("tfb-hero-img").src = TFB_ICON_URL;
 
-  const CACHE_KEY = "afdrs_southwest_state_v7";
+  const CACHE_KEY = "afdrs_southwest_state_v8";
   const TFB_CYCLE_MS = 10000;
   let currentRating = "NO RATING";
   let currentTFB = false;
@@ -253,52 +253,88 @@
     }
   } catch (e) {}
 
-  function parseXmlItems(xmlText) {
-    const doc = new DOMParser().parseFromString(xmlText, "text/xml");
-    if (doc.querySelector("parsererror")) return [];
-    return Array.from(doc.querySelectorAll("item")).map(el => ({
-      title: el.querySelector("title")?.textContent || "",
-      description: el.querySelector("description")?.textContent || ""
-    }));
+  function fetchWithTimeout(url, ms = 6000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms);
+    return fetch(url, { cache: "no-store", signal: ctrl.signal })
+      .finally(() => clearTimeout(timer));
   }
 
-  async function fetchFeedItems() {
-    const bucket = Math.floor(Date.now() / (5 * 60 * 1000));
-    const bustedRssUrl = CFA_RSS + "?_cb=" + bucket;
+  function fetchRss2JsonJsonp(targetRssUrl, ms = 6000) {
+    return new Promise((resolve, reject) => {
+      const cbName = "__cfaCb_" + Date.now() + "_" + Math.floor(Math.random() * 10000);
+      const script = document.createElement("script");
+      const timer = setTimeout(() => {
+        cleanup();
+        reject(new Error("JSONP timeout"));
+      }, ms);
 
-    try {
-      const aoUrl = "https://allorigins.win" + encodeURIComponent(bustedRssUrl);
-      const res = await fetch(aoUrl, { cache: "no-store" });
-      if (res.ok) {
-        const json = await res.json();
-        const items = parseXmlItems(json.contents || "");
-        if (items.length > 0) return items;
+      function cleanup() {
+        clearTimeout(timer);
+        delete window[cbName];
+        if (script.parentNode) script.parentNode.removeChild(script);
       }
-    } catch (e) {}
 
-    for (const targetUrl of [bustedRssUrl, CFA_RSS]) {
-      try {
+      window[cbName] = (data) => {
+        cleanup();
+        if (data && data.status === "ok" && Array.isArray(data.items) && data.items.length > 0) {
 
-const r2jUrl = "rss2json.com" + encodeURIComponent(targetUrl);
-const res = await fetch(r2jUrl, { cache: "no-store" });
-if (res.ok) {
-const data = await res.json();
-if (data.status === "ok" && Array.isArray(data.items) && data.items.length > 0) {
-return data.items;
+resolve(data.items);
+} else {
+reject(new Error("Invalid JSONP payload"));
 }
+};
+const apiUrl = new URL("/v1/api.json", "rss2json.com");
+apiUrl.searchParams.set("rss_url", targetRssUrl);
+apiUrl.searchParams.set("callback", cbName);
+script.src = apiUrl.href;
+script.onerror = () => {
+cleanup();
+reject(new Error("JSONP script error"));
+};
+document.head.appendChild(script);
+});
 }
-} catch (e) {}
+function parseXmlItems(xmlText) {
+const doc = new DOMParser().parseFromString(xmlText, "text/xml");
+if (doc.querySelector("parsererror")) return [];
+return Array.from(doc.querySelectorAll("item")).map(el => ({
+title: el.querySelector("title")?.textContent || "",
+description: el.querySelector("description")?.textContent || ""
+}));
 }
+async function fetchFeedItems() {
+const bucket = Math.floor(Date.now() / (5 * 60 * 1000));
+const bustedUrl = new URL(CFA_RSS);
+bustedUrl.searchParams.set("_cb", String(bucket));
+// Stage 1: AllOrigins raw XML
 try {
-const cpUrl = "corsproxy.io" + encodeURIComponent(bustedRssUrl);
-const res = await fetch(cpUrl, { cache: "no-store" });
+const ao = new URL("/get", "allorigins.win");
+ao.searchParams.set("url", bustedUrl.href);
+const res = await fetchWithTimeout(ao.href);
 if (res.ok) {
-const xmlText = await res.text();
-const items = parseXmlItems(xmlText);
+const json = await res.json();
+const items = parseXmlItems(json.contents || "");
 if (items.length > 0) return items;
 }
 } catch (e) {}
-throw new Error("All 3 feed proxy stages failed");
+// Stage 2: rss2json via JSONP (works even from file:// without CORS blocks)
+for (const urlToTry of [bustedUrl.href, CFA_RSS]) {
+try {
+return await fetchRss2JsonJsonp(urlToTry);
+} catch (e) {}
+}
+// Stage 3: corsproxy.io raw XML
+try {
+const cp = new URL("/", "https://corsproxy.io");
+cp.searchParams.set("url", bustedUrl.href);
+const res = await fetchWithTimeout(cp.href);
+if (res.ok) {
+const items = parseXmlItems(await res.text());
+if (items.length > 0) return items;
+}
+} catch (e) {}
+throw new Error("All proxy stages failed");
 }
 function extractText(html) {
 const div = document.createElement("div");
