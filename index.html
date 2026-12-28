@@ -22,7 +22,6 @@
   .tfb-icon.right { right: 1vw; }
   body.tfb-active:not(.show-tfb-screen) .tfb-icon { display: block; }
 
-  /* Full-Screen Total Fire Ban Slide with Pure White Background */
   #tfb-fullscreen {
     position: fixed; inset: 0;
     width: 100vw; height: 100vh;
@@ -156,15 +155,15 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  const CFA_ORIGIN = "https://cfa.vic.gov.au";
-  const TFB_ICON_URL = new URL("/cfa/images/tfb_icon_big.png", CFA_ORIGIN).href;
-  const CFA_RSS = "https://cfa.vic.gov.au";
+  const CFA_BASE = "https://cfa.vic.gov.au";
+  const TFB_ICON_URL = CFA_BASE + "images/tfb_icon_big.png";
+  const CFA_RSS = CFA_BASE + "rssfeed/southwest-firedistrict_rss.xml";
 
   document.getElementById("tfb-left").src = TFB_ICON_URL;
   document.getElementById("tfb-right").src = TFB_ICON_URL;
   document.getElementById("tfb-hero-img").src = TFB_ICON_URL;
 
-  const CACHE_KEY = "afdrs_southwest_state_v5";
+  const CACHE_KEY = "afdrs_southwest_state_v7";
   const TFB_CYCLE_MS = 10000;
   let currentRating = "NO RATING";
   let currentTFB = false;
@@ -263,51 +262,42 @@
     }));
   }
 
-  /* 3-Stage Fallback Chain: allorigins -> rss2json (cache-busted URL) -> corsproxy */
   async function fetchFeedItems() {
-    // 5-minute time bucket so each proxy sees a fresh URL without flooding upstream
     const bucket = Math.floor(Date.now() / (5 * 60 * 1000));
-    const bustedRssUrl = `${CFA_RSS}?_cb=${bucket}`;
+    const bustedRssUrl = CFA_RSS + "?_cb=" + bucket;
 
-    // 1. AllOrigins (JSON wrapper with raw XML contents)
     try {
-      const aoUrl = `https://allorigins.win{encodeURIComponent(bustedRssUrl)}`;
+      const aoUrl = "https://allorigins.win" + encodeURIComponent(bustedRssUrl);
+      const res = await fetch(aoUrl, { cache: "no-store" });
+      if (res.ok) {
+        const json = await res.json();
+        const items = parseXmlItems(json.contents || "");
+        if (items.length > 0) return items;
+      }
+    } catch (e) {}
 
-const res = await fetch(aoUrl, { cache: "no-store" });
-if (res.ok) {
-const json = await res.json();
-const items = parseXmlItems(json.contents || "");
-if (items.length > 0) return items;
-}
-} catch (e) {
-console.warn("Stage 1 (allorigins) failed:", e);
-}
-// 2. rss2json with unique cache-busting RSS parameter
-try {
-const r2jUrl = new URL("rss2json.com");
-r2jUrl.searchParams.set("rss_url", bustedRssUrl);
-const res = await fetch(r2jUrl.href, { cache: "no-store" });
+    for (const targetUrl of [bustedRssUrl, CFA_RSS]) {
+      try {
+
+const r2jUrl = "rss2json.com" + encodeURIComponent(targetUrl);
+const res = await fetch(r2jUrl, { cache: "no-store" });
 if (res.ok) {
 const data = await res.json();
 if (data.status === "ok" && Array.isArray(data.items) && data.items.length > 0) {
 return data.items;
 }
 }
-} catch (e) {
-console.warn("Stage 2 (rss2json) failed:", e);
+} catch (e) {}
 }
-// 3. corsproxy.io direct XML fallback
 try {
-const cpUrl = https://corsproxy.io{encodeURIComponent(bustedRssUrl)};
+const cpUrl = "corsproxy.io" + encodeURIComponent(bustedRssUrl);
 const res = await fetch(cpUrl, { cache: "no-store" });
 if (res.ok) {
 const xmlText = await res.text();
 const items = parseXmlItems(xmlText);
 if (items.length > 0) return items;
 }
-} catch (e) {
-console.warn("Stage 3 (corsproxy) failed:", e);
-}
+} catch (e) {}
 throw new Error("All 3 feed proxy stages failed");
 }
 function extractText(html) {
@@ -324,20 +314,24 @@ const matchedItem = items.find(item => {
 const titleText = extractText(item.title);
 const descText = extractText(item.description || item.content);
 return dateRegex.test(titleText) || dateRegex.test(descText);
-}) || items[0];
+}) || items.at(0);
 const cleanText = extractText(matchedItem.description || matchedItem.content);
-const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/) ||
+const ratingMatch =
+cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/) ||
 cleanText.match(/FIRE DANGER RATING[:\s-]+(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/) ||
 cleanText.match(/\b(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)\s+FIRE DANGER/);
-const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
-const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") ||
+const rating = ratingMatch ? ratingMatch.at(1) : "NO RATING";
+const isNotTFB =
+cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") ||
 cleanText.includes("NO TOTAL FIRE BAN") ||
 cleanText.includes("NOT A DAY OF TOTAL FIRE BAN");
 const isTFB = !isNotTFB && cleanText.includes("TOTAL FIRE BAN");
 renderSignage(rating, isTFB);
 localStorage.setItem(CACHE_KEY, JSON.stringify({ date: isoDate, rating, isTFB }));
 } catch (err) {
-console.warn("Feed sync error (retaining current state):", err);
+if (document.getElementById("today-rating").textContent === "LOADING...") {
+renderSignage("NO RATING", false);
+}
 }
 }
 window.addEventListener("keydown", (e) => {
