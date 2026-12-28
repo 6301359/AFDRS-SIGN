@@ -166,13 +166,45 @@
   document.getElementById("tfb-right").src = TFB_ICON_URL;
   document.getElementById("tfb-hero-img").src = TFB_ICON_URL;
 
-  const CACHE_KEY = "afdrs_southwest_state_v2";
+  const CACHE_KEY = "afdrs_southwest_state_v3";
   const TFB_CYCLE_MS = 10000;
   let currentRating = "NO RATING";
   let currentTFB = false;
   let manualMode = false;
   let showTfbSlide = false;
   let tfbCycleTimer = null;
+
+  /* Get today's date parts in Australia/Melbourne timezone */
+  function getMelbourneTodayInfo() {
+    const now = new Date();
+    const parts = new Intl.DateTimeFormat("en-AU", {
+      timeZone: "Australia/Melbourne",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).formatToParts(now);
+
+    const dayNum = String(parseInt(parts.find(p => p.type === "day").value, 10));
+    const dayPad = parts.find(p => p.type === "day").value;
+    const monthPad = parts.find(p => p.type === "month").value;
+    const year = parts.find(p => p.type === "year").value;
+
+    const monthShort = new Intl.DateTimeFormat("en-AU", {
+      timeZone: "Australia/Melbourne",
+      month: "short"
+    }).format(now).replace(".", "").toUpperCase();
+
+    const monthLong = new Intl.DateTimeFormat("en-AU", {
+      timeZone: "Australia/Melbourne",
+      month: "long"
+    }).format(now).toUpperCase();
+
+    return {
+      isoDate: `${year}-${monthPad}-${dayPad}`,
+      // Matches formats like "29 DEC 2026" or "29 DECEMBER 2026"
+      dateRegex: new RegExp(`\\b0?${dayNum}\\s+(?:${monthShort}|${monthLong})\\s+${year}\\b`, "i")
+    };
+  }
 
   function syncTfbCycle() {
     if (currentTFB) {
@@ -218,9 +250,13 @@
     syncTfbCycle();
   }
 
+  /* Only restore cached state if it matches today's Melbourne date */
   try {
     const saved = JSON.parse(localStorage.getItem(CACHE_KEY));
-    if (saved && saved.rating) renderSignage(saved.rating, Boolean(saved.isTFB));
+    const { isoDate } = getMelbourneTodayInfo();
+    if (saved && saved.date === isoDate && saved.rating) {
+      renderSignage(saved.rating, Boolean(saved.isTFB));
+    }
   } catch (e) {}
 
   async function refreshSignage() {
@@ -234,39 +270,50 @@
         throw new Error(data.message || "Feed returned no items");
       }
 
-      const rawDesc = data.items[0].description || data.items[0].content || "";
-      const tempDiv = document.createElement("div");
-      tempDiv.innerHTML = rawDesc;
-      const cleanText = (tempDiv.textContent || tempDiv.innerText || "").toUpperCase();
+      const { isoDate, dateRegex } = getMelbourneTodayInfo();
 
-      const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/);
-      const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
+      /* Search all 4 feed items for today's exact Melbourne date */
 
-      const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") ||
-                       cleanText.includes("NO TOTAL FIRE BAN");
-      const isTFB = !isNotTFB && cleanText.includes("DAY OF TOTAL FIRE BAN");
-
-      renderSignage(rating, isTFB);
-      localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
-    } catch (err) {
-      console.warn("Offline or feed error (retaining cached state):", err);
-    }
-  }
-  window.addEventListener("keydown", (e) => {
-    const key = e.key.toLowerCase();
-    if (key === "n" || key === "0") { manualMode = true; renderSignage("NO RATING", currentTFB); }
-    else if (key === "m" || key === "1") { manualMode = true; renderSignage("MODERATE", currentTFB); }
-    else if (key === "h" || key === "2") { manualMode = true; renderSignage("HIGH", currentTFB); }
-    else if (key === "e" || key === "3") { manualMode = true; renderSignage("EXTREME", currentTFB); }
-    else if (key === "c" || key === "4") { manualMode = true; renderSignage("CATASTROPHIC", currentTFB); }
-    else if (key === "t") { manualMode = true; renderSignage(currentRating, !currentTFB); }
-    else if (key === "a") { manualMode = false; refreshSignage(); }
-  });
-
-  window.focus();
-  document.body.focus();
-  refreshSignage();
-  setInterval(refreshSignage, 5 * 60 * 1000);
+const matchedItem = data.items.find(item => {
+const titleText = (item.title || "").toUpperCase();
+const descDiv = document.createElement("div");
+descDiv.innerHTML = item.description || item.content || "";
+const descText = (descDiv.textContent || descDiv.innerText || "").toUpperCase();
+return dateRegex.test(titleText) || dateRegex.test(descText);
+});
+if (!matchedItem) {
+throw new Error("Today's date (" + isoDate + ") not yet present in feed items");
+}
+const rawDesc = matchedItem.description || matchedItem.content || "";
+const tempDiv = document.createElement("div");
+tempDiv.innerHTML = rawDesc;
+const cleanText = (tempDiv.textContent || tempDiv.innerText || "").toUpperCase();
+const ratingMatch = cleanText.match(/SOUTH WEST:\s*(NO RATING|MODERATE|HIGH|EXTREME|CATASTROPHIC)/);
+const rating = ratingMatch ? ratingMatch[1] : "NO RATING";
+const isNotTFB = cleanText.includes("NOT CURRENTLY A DAY OF TOTAL FIRE BAN") ||
+cleanText.includes("NO TOTAL FIRE BAN") ||
+cleanText.includes("NOT A DAY OF TOTAL FIRE BAN");
+const isTFB = !isNotTFB && cleanText.includes("DAY OF TOTAL FIRE BAN");
+renderSignage(rating, isTFB);
+localStorage.setItem(CACHE_KEY, JSON.stringify({ date: isoDate, rating, isTFB }));
+} catch (err) {
+console.warn("Feed sync skipped or awaiting update:", err);
+}
+}
+window.addEventListener("keydown", (e) => {
+const key = e.key.toLowerCase();
+if (key === "n" || key === "0") { manualMode = true; renderSignage("NO RATING", currentTFB); }
+else if (key === "m" || key === "1") { manualMode = true; renderSignage("MODERATE", currentTFB); }
+else if (key === "h" || key === "2") { manualMode = true; renderSignage("HIGH", currentTFB); }
+else if (key === "e" || key === "3") { manualMode = true; renderSignage("EXTREME", currentTFB); }
+else if (key === "c" || key === "4") { manualMode = true; renderSignage("CATASTROPHIC", currentTFB); }
+else if (key === "t") { manualMode = true; renderSignage(currentRating, !currentTFB); }
+else if (key === "a") { manualMode = false; refreshSignage(); }
+});
+window.focus();
+document.body.focus();
+refreshSignage();
+setInterval(refreshSignage, 5 * 60 * 1000);
 </script>
 </body>
 </html>
