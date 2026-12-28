@@ -156,9 +156,9 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  const CFA_ORIGIN = "https://www.cfa.vic.gov.au";
-  const TFB_ICON_URL = new URL("/cfa/images/tfb_icon_big.png", CFA_ORIGIN).href;
-  const CFA_RSS = new URL("/cfa/rssfeed/southwest-firedistrict_rss.xml", CFA_ORIGIN).href;
+  const CFA_ORIGIN = "https://cfa.vic.gov.au";
+  const TFB_ICON_URL = CFA_ORIGIN + "/cfa/images/tfb_icon_big.png";
+  const CFA_RSS = CFA_ORIGIN + "/cfa/rssfeed/southwest-firedistrict_rss.xml";
 
   document.getElementById("tfb-left").src = TFB_ICON_URL;
   document.getElementById("tfb-right").src = TFB_ICON_URL;
@@ -216,7 +216,6 @@
     syncTfbCycle();
   }
 
-  // Matches today's Melbourne date string (e.g., "29 Dec 2026") against RSS item titles
   function getTodayMelbourneDateTag() {
     const parts = new Intl.DateTimeFormat("en-AU", {
       timeZone: "Australia/Melbourne",
@@ -266,8 +265,8 @@
       const items = Array.from(xmlDoc.querySelectorAll("item"));
       if (items.length === 0) throw new Error("No RSS items found");
 
+      const matchedItem = items.find(item =>
 
-const matchedItem = items.find(item =>
 (item.querySelector("title")?.textContent || "").toUpperCase().includes(todayTag)
 ) || items[0];
 const desc = matchedItem.querySelector("description")?.textContent || "";
@@ -280,9 +279,8 @@ console.warn("Primary feed fetch failed, trying fallback:", primaryErr);
 }
 // 2. Fallback: Fixed rss2json.com subdomain
 try {
-const fallbackUrl = new URL("rss2json.com");
-fallbackUrl.searchParams.set("rss_url", CFA_RSS);
-const response = await fetch(fallbackUrl.href, { cache: "no-store" });
+const fallbackUrl = "rss2json.com" + encodeURIComponent(CFA_RSS);
+const response = await fetch(fallbackUrl, { cache: "no-store" });
 if (!response.ok) throw new Error("Fallback HTTP " + response.status);
 const data = await response.json();
 if (data.status !== "ok" || !data.items || data.items.length === 0) {
@@ -313,3 +311,6 @@ window.focus();
 document.body.focus();
 refreshSignage();
 setInterval(refreshSignage, 5 * 60 * 1000);
+ </script>
+</body>
+</html>
