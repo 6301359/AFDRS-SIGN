@@ -146,7 +146,6 @@
       <div class="status-value" id="today-rating">LOADING...</div>
     </div>
   </main>
-
 <script>
   const RATING_META = {
     "NO RATING":    { bg: "#FFFFFF", angle: -90 },
@@ -156,7 +155,7 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  const CFA_ORIGIN = "https://cfa.vic.gov.au";
+  const CFA_ORIGIN = "https:" + "https://cfa.vic.gov.au";
   const TFB_ICON_URL = CFA_ORIGIN + "/cfa/images/tfb_icon_big.png";
   const CFA_RSS = CFA_ORIGIN + "/cfa/rssfeed/southwest-firedistrict_rss.xml";
 
@@ -254,10 +253,12 @@
     const bust = Date.now();
     const todayTag = getTodayMelbourneDateTag();
 
-    // 1. Primary: Direct XML fetch via AllOrigins with cache-busting
+    // 1. Primary: Direct XML fetch via AllOrigins
     try {
-      const proxyUrl = "https://allorigins.win" + encodeURIComponent(CFA_RSS + "?_t=" + bust);
-      const response = await fetch(proxyUrl, { cache: "no-store" });
+      const proxyUrl = new URL("https:" + "https://allorigins.win");
+      proxyUrl.searchParams.set("url", CFA_RSS + "?_t=" + bust);
+
+      const response = await fetch(proxyUrl.href, { cache: "no-store" });
       if (!response.ok) throw new Error("Proxy HTTP " + response.status);
 
       const xmlText = await response.text();
@@ -266,51 +267,59 @@
       if (items.length === 0) throw new Error("No RSS items found");
 
       const matchedItem = items.find(item =>
+        (item.querySelector("title")?.textContent || "").toUpperCase().includes(todayTag)
+      ) || items.at(0);
 
-(item.querySelector("title")?.textContent || "").toUpperCase().includes(todayTag)
-) || items[0];
-const desc = matchedItem.querySelector("description")?.textContent || "";
-const { rating, isTFB } = parseCfaText(desc);
-renderSignage(rating, isTFB);
-localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
-return;
-} catch (primaryErr) {
-console.warn("Primary feed fetch failed, trying fallback:", primaryErr);
-}
-// 2. Fallback: Fixed rss2json.com subdomain
-try {
-const fallbackUrl = "rss2json.com" + encodeURIComponent(CFA_RSS);
-const response = await fetch(fallbackUrl, { cache: "no-store" });
-if (!response.ok) throw new Error("Fallback HTTP " + response.status);
-const data = await response.json();
-if (data.status !== "ok" || !data.items || data.items.length === 0) {
-throw new Error(data.message || "Feed returned no items");
-}
-const matchedItem = data.items.find(item =>
-(item.title || "").toUpperCase().includes(todayTag)
-) || data.items[0];
-const rawDesc = matchedItem.description || matchedItem.content || "";
-const { rating, isTFB } = parseCfaText(rawDesc);
-renderSignage(rating, isTFB);
-localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
-} catch (fallbackErr) {
-console.warn("Offline or feed error (retaining cached state):", fallbackErr);
-}
-}
-window.addEventListener("keydown", (e) => {
-const key = e.key.toLowerCase();
-if (key === "n" || key === "0") { manualMode = true; renderSignage("NO RATING", currentTFB); }
-else if (key === "m" || key === "1") { manualMode = true; renderSignage("MODERATE", currentTFB); }
-else if (key === "h" || key === "2") { manualMode = true; renderSignage("HIGH", currentTFB); }
-else if (key === "e" || key === "3") { manualMode = true; renderSignage("EXTREME", currentTFB); }
-else if (key === "c" || key === "4") { manualMode = true; renderSignage("CATASTROPHIC", currentTFB); }
-else if (key === "t") { manualMode = true; renderSignage(currentRating, !currentTFB); }
-else if (key === "a") { manualMode = false; refreshSignage(); }
-});
-window.focus();
-document.body.focus();
-refreshSignage();
-setInterval(refreshSignage, 5 * 60 * 1000);
- </script>
+      const desc = matchedItem.querySelector("description")?.textContent || "";
+      const { rating, isTFB } = parseCfaText(desc);
+      renderSignage(rating, isTFB);
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
+      return;
+    } catch (primaryErr) {
+      console.warn("Primary feed fetch failed, trying fallback:", primaryErr);
+    }
+
+    // 2. Fallback: https://rss2json.com
+    try {
+      const fallbackUrl = new URL("https:" + "https://rss2json.com");
+      fallbackUrl.searchParams.set("rss_url", CFA_RSS);
+
+      const response = await fetch(fallbackUrl.href, { cache: "no-store" });
+      if (!response.ok) throw new Error("Fallback HTTP " + response.status);
+
+      const data = await response.json();
+      if (data.status !== "ok" || !data.items || data.items.length === 0) {
+        throw new Error(data.message || "Feed returned no items");
+      }
+
+      const matchedItem = data.items.find(item =>
+        (item.title || "").toUpperCase().includes(todayTag)
+      ) || data.items.at(0);
+
+      const rawDesc = matchedItem.description || matchedItem.content || "";
+      const { rating, isTFB } = parseCfaText(rawDesc);
+      renderSignage(rating, isTFB);
+      localStorage.setItem(CACHE_KEY, JSON.stringify({ rating, isTFB }));
+    } catch (fallbackErr) {
+      console.warn("Offline or feed error (retaining cached state):", fallbackErr);
+    }
+  }
+
+  window.addEventListener("keydown", (e) => {
+    const key = e.key.toLowerCase();
+    if (key === "n" || key === "0") { manualMode = true; renderSignage("NO RATING", currentTFB); }
+    else if (key === "m" || key === "1") { manualMode = true; renderSignage("MODERATE", currentTFB); }
+    else if (key === "h" || key === "2") { manualMode = true; renderSignage("HIGH", currentTFB); }
+    else if (key === "e" || key === "3") { manualMode = true; renderSignage("EXTREME", currentTFB); }
+    else if (key === "c" || key === "4") { manualMode = true; renderSignage("CATASTROPHIC", currentTFB); }
+    else if (key === "t") { manualMode = true; renderSignage(currentRating, !currentTFB); }
+    else if (key === "a") { manualMode = false; refreshSignage(); }
+  });
+
+  window.focus();
+  document.body.focus();
+  refreshSignage();
+  setInterval(refreshSignage, 5 * 60 * 1000);
+</script>
 </body>
 </html>
