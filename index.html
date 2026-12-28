@@ -155,9 +155,9 @@
     "CATASTROPHIC": { bg: "#D22630", angle: 67.5 }
   };
 
-  const CFA_ORIGIN = "https:" + "https://cfa.vic.gov.au";
-  const TFB_ICON_URL = CFA_ORIGIN + "/cfa/images/tfb_icon_big.png";
-  const CFA_RSS = CFA_ORIGIN + "/cfa/rssfeed/southwest-firedistrict_rss.xml";
+  const PROTO = location.protocol === "http:" ? "http:" : "https:";
+  const SLASHES = String.fromCharCode(47, 47);
+  const CFA_ORIGIN = PROTO + SLASHES + "www.cfa.vic.gov.au";
 
   document.getElementById("tfb-left").src = TFB_ICON_URL;
   document.getElementById("tfb-right").src = TFB_ICON_URL;
@@ -255,7 +255,7 @@
 
     // 1. Primary: Direct XML fetch via AllOrigins
     try {
-      const proxyUrl = new URL("https:" + "https://allorigins.win");
+            const proxyUrl = new URL(PROTO + SLASHES + "api.allorigins.win/raw");
       proxyUrl.searchParams.set("url", CFA_RSS + "?_t=" + bust);
 
       const response = await fetch(proxyUrl.href, { cache: "no-store" });
@@ -281,7 +281,7 @@
 
     // 2. Fallback: https://rss2json.com
     try {
-      const fallbackUrl = new URL("https:" + "https://rss2json.com");
+      const fallbackUrl = new URL(PROTO + SLASHES + "https://rss2json.com");
       fallbackUrl.searchParams.set("rss_url", CFA_RSS);
 
       const response = await fetch(fallbackUrl.href, { cache: "no-store" });
